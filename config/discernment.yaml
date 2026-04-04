@@ -1,0 +1,15 @@
+mode: moderate
+
+thresholds:
+  block_on_fail_count: 3
+  escalate_on_fail_count: 2
+
+overrides:
+  reality:
+    severity: critical
+  constraint:
+    severity: critical
+  uncertainty:
+    severity: warning
+  simplicity:
+    severity: advisory

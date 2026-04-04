@@ -1,0 +1,33 @@
+{
+  "name": "runcor-substrate",
+  "version": "0.1.0",
+  "description": "The substrate layer for the runcor AI runtime — laws, reality, and discernment",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "engines": {
+    "node": ">=20.6.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsx tests/test-laws.ts",
+    "test:discernment": "tsx --env-file=.env tests/test-discernment.ts",
+    "test:integration": "tsx --env-file=.env tests/test-integration.ts"
+  },
+  "keywords": ["runcor", "ecosystem", "laws", "discernment", "ai"],
+  "license": "MIT",
+  "author": "runcor <hello@runcor.ai>",
+  "dependencies": {
+    "yaml": "^2.8.2",
+    "runcor-data": "github:runcor-ai/runcor-data",
+    "runcor-memory": "github:runcor-ai/runcor-memory"
+  },
+  "peerDependencies": {
+    "runcor": "github:runcor-ai/runcor"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.2",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
