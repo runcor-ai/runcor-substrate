@@ -5,6 +5,8 @@ export type { Ecosystem } from './installer.js';
 export { loadLaws, getLawsPrompt, clearLawsCache } from './laws.js';
 export { buildRealitySlice, renderRealitySlice } from './reality.js';
 export { wrapSystemPrompt, wrapPrompt } from './prompt-stack.js';
+// Pluggable prompt-layer registry (V2-002, T004):
+export { PromptStack, LawsLayer, RealityLayer, LAYER_SEPARATOR } from './prompt-stack.js';
 export { evaluateOutput } from './discernment-gate.js';
 
 // Types
@@ -23,4 +25,12 @@ export type {
   MemoryRecorder,
   AttemptRecord,
   DiscernmentFlaggedEvent,
+  // Pluggable prompt layers (V2-002, T004 + T005):
+  PromptLayer,
+  LayerContext,
+  DrivePressures,
+  GoalLike,
+  MemoryNodeLike,
+  ToolLike,
+  BaseRequest,
 } from './types.js';

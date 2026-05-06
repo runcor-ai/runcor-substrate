@@ -130,6 +130,118 @@ export interface DiscernmentFlaggedEvent {
   cycle?: number;
 }
 
+// ─────────────────────────────────────────────────────────────────────────
+// Prompt-stack pluggable layer types (V2-002, T004 + T005)
+//
+// `LayerContext` is the per-call context passed to each `PromptLayer.render()`.
+// To stay loosely coupled, substrate defines opaque-shape interfaces for foreign types
+// (goals from runcor-goals, memory nodes from runcor-memory, tools from runcor's adapter).
+// Consumers (V2) provide concrete instances; substrate only reads the surface fields.
+// ─────────────────────────────────────────────────────────────────────────
+
+/** Drive pressures snapshot. All values in [0, 1]. */
+export interface DrivePressures {
+  resource: number;
+  curiosity: number;
+  reactivity: number;
+  coherence: number;
+  /** Optional dominant-drive label for prompt rendering. */
+  dominant?: { label: 'resource' | 'curiosity' | 'reactivity' | 'coherence'; value: number };
+}
+
+/**
+ * Minimal goal shape. Compatible with runcor-goals.PlanItem but does not require importing it.
+ * V2's GoalsLayer.render reads these fields; other PlanItem fields (status, priority, etc.)
+ * are passed through unchanged but unused by substrate.
+ */
+export interface GoalLike {
+  text: string;
+  category?: string;
+}
+
+/**
+ * Minimal memory node shape. Compatible with runcor-memory.MemoryNode for the fields
+ * substrate's MemoryRecallLayer needs to render (id, content, M, tags, created_cycle).
+ * Other MemoryNode fields (embedding, R, f, t, D, etc.) pass through but aren't read here.
+ */
+export interface MemoryNodeLike {
+  id: string;
+  content: string;
+  M: number;
+  tags?: string[];
+  created_cycle?: number;
+}
+
+/**
+ * Minimal tool definition shape. Compatible with runcor's MCP adapter tool info
+ * for the fields substrate's CapabilitiesLayer renders (name + description).
+ */
+export interface ToolLike {
+  name: string;
+  description: string;
+}
+
+/** Minimal request shape — compatible with runcor's ModelRequest without importing it. */
+export interface BaseRequest {
+  prompt?: string;
+  systemPrompt?: string;
+  messages?: Array<{ role: string; content: string }>;
+  responseFormat?: 'text' | 'json';
+  temperature?: number;
+  maxTokens?: number;
+  [k: string]: unknown;
+}
+
+/**
+ * Per-call context passed to `PromptLayer.render()`. Layers read these fields to produce
+ * their text contribution; layers do NOT mutate this object.
+ *
+ * Empty fields (null / empty arrays / null reality) are legitimate at cycle 0 and any cycle
+ * where the corresponding cognitive component has produced no output yet (FR-001, FR-076b).
+ * Layers that receive empty inputs MUST render `null` rather than fabricating defaults.
+ */
+export interface LayerContext {
+  cycle: number;
+  agentRole: 'v2' | 'control';
+  /** The original model-call request before substrate wrapping. */
+  baseRequest: BaseRequest;
+  /** Current drive pressures. Always present (drives are stateless and always defined). */
+  drives: DrivePressures;
+  /** Top of the goal stack, or null if no goals exist (cycle 0 or pre-first-goal). */
+  topGoal: GoalLike | null;
+  /** Latest identity self-theory text, or null until first identity reflection completes. */
+  identitySelfTheory: string | null;
+  /** Précis (≤ ~200 chars) of the last consolidated memory plan, or null when no plan exists. */
+  lastPlanPrecis: string | null;
+  /** Memory nodes returned by `memory.query(queryText, topK)` for this cycle's MemoryRecall. */
+  recalledNodes: MemoryNodeLike[];
+  /** Reality slice from runcor-data, or null if cube is empty. */
+  realitySlice: RealitySlice | null;
+  /** Current adapter view of available tools (FR-092 single source of truth). */
+  capabilityList: ToolLike[];
+}
+
+/**
+ * A composable contributor to the cycle prompt. Owned by `PromptStack`; layers compose
+ * deterministically in registration order. Each layer renders text from `LayerContext`
+ * or returns `null` to signal "empty layer" (no contribution this cycle).
+ */
+export interface PromptLayer {
+  /**
+   * Layer identifier — typically one of the canonical names from
+   * specs/002-faithful-rebuild/contracts/prompt-stack-layers.md:
+   *   'laws' | 'reality' | 'drives' | 'goals' | 'identity' | 'capabilities' | 'memory_recall'
+   * Custom layer names are permitted but consumers should prefer the canonical set for telemetry.
+   */
+  name: string;
+  /**
+   * Produce this layer's text contribution. Return `null` (or empty string) when the
+   * underlying data is absent — substrate's `PromptStack` filters these out and joins only
+   * the non-empty layers with separators.
+   */
+  render(context: LayerContext): string | null;
+}
+
 /** Minimal interface for reading from the data cube (avoids tight coupling) */
 export interface DataCubeReader {
   search(query: string, type?: string): Promise<Array<{
