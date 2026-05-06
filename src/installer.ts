@@ -1,10 +1,28 @@
-// Installer — hooks the ecosystem into the runcor engine's model layer
+// Installer — hooks the ecosystem into the runcor engine's model layer.
+//
+// Two install modes (selected by whether `config.memory` is provided):
+//
+// 1. Legacy (pre-V2-002): single-evaluation flow. block→throw, modify→rewrite, escalate→tag.
+//    Used by existing substrate consumers; preserves backwards compat.
+//
+// 2. Retry-then-flag (V2-002, FR-019b–FR-019g): 3-attempt feedback-driven re-ask loop.
+//    On each non-pass verdict, prior verdict is appended to the next attempt's prompt as feedback.
+//    `escalate` terminates the loop immediately on first occurrence (substrate says "stop trying").
+//    `block` and `modify` consume one of 3 attempts. After exhaustion, the substrate writes a
+//    `discernment_flag` MemoryNode via the injected MemoryRecorder, emits a `discernment_flagged`
+//    telemetry event, and returns the best-of-three response (lowest-severity attempt; ties → latest).
+//    The cycle proceeds normally — no exception is thrown. The flag node is the audit trail.
 
-import type { EcosystemConfig, RealitySlice, DiscernmentResult } from './types.js';
+import type {
+  EcosystemConfig,
+  RealitySlice,
+  DiscernmentResult,
+} from './types.js';
 import { getLawsPrompt, loadLaws } from './laws.js';
 import { buildRealitySlice } from './reality.js';
 import { wrapSystemPrompt } from './prompt-stack.js';
 import { evaluateOutput } from './discernment-gate.js';
+import { runRetryThenFlagLoop } from './retry-then-flag.js';
 
 export interface Ecosystem {
   /** Install on a runcor engine — wraps every LLM call with laws + reality + discernment */
@@ -50,6 +68,8 @@ export function createEcosystem(config: EcosystemConfig): Ecosystem {
       }
 
       const originalComplete = originalRouter.complete.bind(originalRouter);
+      const memory = config.memory;
+      const maxAttempts = Math.max(1, config.maxAttempts ?? 3);
 
       // Replace the complete method with our wrapped version
       originalRouter.complete = async (...args: unknown[]) => {
@@ -59,7 +79,7 @@ export function createEcosystem(config: EcosystemConfig): Ecosystem {
         const context = String(request.prompt || request.systemPrompt || '');
         const realitySlice = await buildRealitySlice(context, dataCube);
 
-        // Wrap the system prompt with laws + reality
+        // Wrap the system prompt with laws + reality (single time — same prompt across retries)
         if (request.systemPrompt) {
           request.systemPrompt = wrapSystemPrompt(
             String(request.systemPrompt),
@@ -71,10 +91,27 @@ export function createEcosystem(config: EcosystemConfig): Ecosystem {
           request.systemPrompt = wrapSystemPrompt('', lawsPrompt, realitySlice);
         }
 
-        // Call the original model
+        // ── Retry-then-flag mode (V2-002) ──
+        // Engaged when a MemoryRecorder is configured. 3-attempt loop with feedback re-ask;
+        // on exhaustion, write flag MemoryNode + emit telemetry + return best-of-three.
+        if (memory) {
+          return runRetryThenFlagLoop({
+            request,
+            originalComplete,
+            context,
+            realitySlice,
+            maxAttempts,
+            memory,
+            engine,
+            discernmentConfig: config.discernment,
+          });
+        }
+
+        // ── Legacy single-evaluation mode (pre-V2-002 consumers) ──
+        // No retry, no flag node. Preserves backwards compat for substrate consumers
+        // that haven't upgraded to provide a memory recorder.
         const response = await originalComplete(request) as { text: string };
 
-        // Run discernment gate on the output
         const discernment = await evaluateOutput({
           input: context,
           output: response.text,
@@ -82,7 +119,6 @@ export function createEcosystem(config: EcosystemConfig): Ecosystem {
           config: config.discernment,
         });
 
-        // Emit discernment event if engine supports it
         if (engine.emit) {
           engine.emit('ecosystem:discernment', {
             outcome: discernment.outcome,
@@ -91,7 +127,6 @@ export function createEcosystem(config: EcosystemConfig): Ecosystem {
           });
         }
 
-        // Handle outcomes
         if (discernment.outcome === 'block') {
           if (engine.emit) engine.emit('ecosystem:blocked', { reason: discernment.reason });
           throw new Error(`[ecosystem] Output blocked: ${discernment.reason}`);
@@ -103,7 +138,6 @@ export function createEcosystem(config: EcosystemConfig): Ecosystem {
 
         if (discernment.outcome === 'escalate') {
           if (engine.emit) engine.emit('ecosystem:escalated', { reason: discernment.reason });
-          // Return the output but flag it
           return { ...response, _escalated: true, _escalateReason: discernment.reason };
         }
 

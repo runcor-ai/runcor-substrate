@@ -1,7 +1,7 @@
 {
   "name": "runcor-substrate",
-  "version": "0.1.0",
-  "description": "The substrate layer for the runcor AI runtime — laws, reality, and discernment",
+  "version": "0.2.0",
+  "description": "The substrate layer for the runcor AI runtime — laws, reality, and discernment. v0.2.0 adds retry-then-flag mode + class-based Substrate API + pluggable PromptLayer registry.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -10,7 +10,11 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "tsx tests/test-laws.ts",
+    "test": "tsx tests/run-all.ts",
+    "test:laws": "tsx tests/test-laws.ts",
+    "test:installer": "tsx tests/test-installer.ts",
+    "test:prompt-stack": "tsx tests/test-prompt-stack.ts",
+    "test:discernment-gate": "tsx tests/test-discernment-gate.ts",
     "test:discernment": "tsx --env-file=.env tests/test-discernment.ts",
     "test:integration": "tsx --env-file=.env tests/test-integration.ts"
   },
