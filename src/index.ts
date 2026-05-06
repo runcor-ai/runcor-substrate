@@ -2,6 +2,9 @@
 
 export { createEcosystem } from './installer.js';
 export type { Ecosystem } from './installer.js';
+// V2-002 class-based API (T006):
+export { Substrate, SubstrateInstaller, createSubstrate, createSubstrateFromEcosystemConfig } from './substrate.js';
+export type { SubstrateOptions, InstallableEngine } from './substrate.js';
 export { loadLaws, getLawsPrompt, clearLawsCache } from './laws.js';
 export { buildRealitySlice, renderRealitySlice } from './reality.js';
 export { wrapSystemPrompt, wrapPrompt } from './prompt-stack.js';
