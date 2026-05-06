@@ -19,4 +19,8 @@ export type {
   EcosystemConfig,
   DataCubeReader,
   ModelComplete,
+  // Retry-then-flag (V2-002, FR-019b–FR-019g):
+  MemoryRecorder,
+  AttemptRecord,
+  DiscernmentFlaggedEvent,
 } from './types.js';
